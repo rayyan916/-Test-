@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>地理題獸：機會與風險</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #1a1a2e;
+            color: #fff;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            overflow: hidden;
+        }
+
+        #game-container {
+            width: 100%;
+            max-width: 1200px;
+            height: 100dvh; /* 手機版使用動態全螢幕高度 */
+            background-color: #000;
+            position: relative;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.8);
+            overflow: hidden;
+        }
+        
+        /* 電腦版保持 16:9 比例 */
+        @media (min-width: 1024px) {
+            #game-container {
+                height: auto;
+                aspect-ratio: 16 / 9;
+                border: 4px solid #4a4e69;
+                border-radius: 8px;
+            }
+        }
+
+        .bg-image {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            z-index: 1;
+            filter: brightness(0.6) contrast(1.2);
+        }
+
+        .ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        .character-container {
+            position: absolute;
+            bottom: 45%; /* 手機版拉高，避免擋住對話框 */
+            width: 100%;
+            height: 30%; /* 手機版圖案稍微縮小 */
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            padding: 0 2%;
+            z-index: 5;
+            pointer-events: none;
+        }
+        
+        /* 電腦版角色圖層設定 */
+        @media (min-width: 768px) {
+            .character-container {
+                bottom: 35%;
+                height: 40%;
+                padding: 0 5%;
+            }
+        }
+
+        .sprite {
+            max-height: 100%;
+            object-fit: contain;
+            transition: all 0.2s ease-in-out;
+            filter: drop-shadow(0px 10px 15px rgba(0,0,0,0.8));
+        }
+
+        #player-sprite {
+            height: 85%;
+            transform-origin: bottom center;
+        }
+
+        #monster-sprite {
+            height: 95%;
+            transform-origin: bottom center;
+        }
+
+        /* 對話框樣式 (漫畫風) */
+        .dialog-box {
+            background: rgba(15, 23, 42, 0.85);
+            border: 4px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 1rem;
+            margin: 0.5rem;
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.5), 0 5px 15px rgba(0,0,0,0.5);
+            backdrop-filter: blur(4px);
+            position: relative;
+            z-index: 20;
+            max-height: 55%; /* 手機版允許對話框佔用更多高度 */
+            overflow-y: auto; /* 選項太多時可滑動 */
+        }
+
+        @media (min-width: 768px) {
+            .dialog-box {
+                padding: 1.5rem;
+                margin: 1rem;
+                max-height: 45%;
+            }
+        }
+
+        .option-btn {
+            background: linear-gradient(to bottom, #334155, #1e293b);
+            border: 2px solid #64748b;
+            color: white;
+            padding: 0.75rem 1rem;
+            border-radius: 6px;
+            text-align: left;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-weight: bold;
+            font-size: 0.95rem; /* 手機版字體略小 */
+        }
+
+        @media (min-width: 768px) {
+            .option-btn {
+                font-size: 1.1rem; /* 電腦版字體 */
+            }
+        }
+
+        .option-btn:hover {
+            background: linear-gradient(to bottom, #475569, #334155);
+            border-color: #cbd5e1;
+            transform: translateX(5px);
+        }
+
+        .option-btn:active {
+            transform: scale(0.98);
+        }
+
+        /* 技能特效字 */
+        .skill-text {
+            font-size: 2.5rem;
+            font-weight: 900;
+            color: #fbbf24; /* 琥珀金 */
+            text-shadow: 2px 2px 0 #b45309, -2px -2px 0 #b45309, 2px -2px 0 #b45309, -2px 2px 0 #b45309, 5px 5px 15px rgba(0,0,0,0.8);
+            position: absolute;
+            top: 40%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0);
+            z-index: 20;
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .taunt-text {
+            color: #ef4444; /* 鮮紅 */
+            text-shadow: 2px 2px 0 #7f1d1d, -2px -2px 0 #7f1d1d, 2px -2px 0 #7f1d1d, -2px 2px 0 #7f1d1d;
+        }
+
+        /* 動畫 */
+        @keyframes shake {
+            0% { transform: translate(1px, 1px) rotate(0deg); }
+            10% { transform: translate(-1px, -2px) rotate(-1deg); }
+            20% { transform: translate(-3px, 0px) rotate(1deg); }
+            30% { transform: translate(3px, 2px) rotate(0deg); }
+            40% { transform: translate(1px, -1px) rotate(1deg); }
+            50% { transform: translate(-1px, 2px) rotate(-1deg); }
+            60% { transform: translate(-3px, 1px) rotate(0deg); }
+            70% { transform: translate(3px, 1px) rotate(-1deg); }
+            80% { transform: translate(-1px, -1px) rotate(1deg); }
+            90% { transform: translate(1px, 2px) rotate(0deg); }
+            100% { transform: translate(1px, -2px) rotate(-1deg); }
+        }
+
+        @keyframes attackTackle {
+            0% { transform: translateX(0); }
+            50% { transform: translateX(50px); }
+            100% { transform: translateX(0); }
+        }
+        
+        @keyframes monsterAttack {
+            0% { transform: translateX(0) scale(1); }
+            50% { transform: translateX(-50px) scale(1.1); }
+            100% { transform: translateX(0) scale(1); }
+        }
+
+        @keyframes flashRed {
+            0% { filter: brightness(1) sepia(0) hue-rotate(0deg) saturate(1); }
+            50% { filter: brightness(0.5) sepia(1) hue-rotate(-50deg) saturate(5); }
+            100% { filter: brightness(1) sepia(0) hue-rotate(0deg) saturate(1); }
+        }
+        
+        @keyframes flashWhite {
+            0% { filter: brightness(1); }
+            50% { filter: brightness(3); }
+            100% { filter: brightness(1); }
+        }
+
+        @keyframes textPop {
+            0% { transform: translate(-50%, -50%) scale(0); opacity: 0; }
+            20% { transform: translate(-50%, -50%) scale(1.2); opacity: 1; }
+            80% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+            100% { transform: translate(-50%, -50%) scale(0); opacity: 0; }
+        }
+
+        .anim-shake { animation: shake 0.5s; }
+        .anim-attack { animation: attackTackle 0.3s ease-in-out; }
+        .anim-monster-attack { animation: monsterAttack 0.3s ease-in-out; }
+        .anim-flash-red { animation: flashRed 0.5s; }
+        .anim-flash-white { animation: flashWhite 0.5s; }
+        .anim-text-pop { animation: textPop 1.5s ease-out forwards; }
+
+        /* 健康條 */
+        .health-bar-container {
+            width: 35vw;
+            max-width: 250px;
+            height: 18px;
+            background: #1e293b;
+            border: 2px solid #cbd5e1;
+            border-radius: 12px;
+            overflow: hidden;
+            position: relative;
+        }
+        @media (min-width: 768px) {
+            .health-bar-container {
+                width: 300px;
+                height: 24px;
+            }
+        }
+        .health-bar-fill {
+            height: 100%;
+            transition: width 0.3s ease-out;
+        }
+        .hp-player { background: linear-gradient(90deg, #22c55e, #16a34a); }
+        .hp-monster { background: linear-gradient(90deg, #ef4444, #dc2626); }
+        .hp-text {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            text-align: center;
+            font-size: 0.8rem;
+            line-height: 20px;
+            font-weight: bold;
+            color: white;
+            text-shadow: 1px 1px 2px black;
+        }
+
+        /* 隱藏元素工具 */
+        .hidden-screen { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        
+        <!-- 背景圖 -->
+        <img src="https://i.postimg.cc/sXfh7Kk6/zhan-dou-bei-jing-tu01-ti-shou-ji-hui-yu-feng-xian.png" alt="Battle Background" class="bg-image" id="bg-layer">
+
+        <!-- 動態文字層 (招式名稱) -->
+        <div id="skill-display" class="skill-text"></div>
+
+        <!-- ================= 開始畫面 ================= -->
+        <div id="screen-start" class="ui-layer bg-black bg-opacity-80 flex items-center justify-center">
+            <div class="text-center w-11/12 md:w-3/4 max-w-2xl bg-gray-900 bg-opacity-90 p-4 md:p-8 border-4 border-gray-600 rounded-lg shadow-2xl">
+                <h1 class="text-4xl md:text-5xl font-black mb-4 md:mb-6 text-yellow-400 tracking-wider">地理題獸</h1>
+                <h2 class="text-lg md:text-2xl font-bold mb-6 md:mb-8 text-gray-300">卷一：機會與風險</h2>
+                
+                <div class="text-left text-sm md:text-lg leading-relaxed mb-6 md:mb-8 text-gray-200 space-y-2 border-l-4 border-blue-500 pl-3 md:pl-4">
+                    <p>在這片由地理知識構成的世界，題獸盤踞四方。</p>
+                    <p>每一頭題獸，都守著一個關於人地關係的問題。</p>
+                    <p>你是最後的騎士，手握長劍，也手握選擇題的答案。</p>
+                    <p>不是所有敵人都能靠力量擊倒，有些只能靠知識。</p>
+                    <p class="font-bold text-yellow-300">你的命運，取決於每一次作答。</p>
+                </div>
+
+                <button onclick="startGame()" class="bg-red-700 hover:bg-red-600 text-white font-bold py-3 md:py-4 px-8 md:px-12 rounded-full text-xl md:text-2xl transition transform hover:scale-110 shadow-[0_0_15px_rgba(220,38,38,0.7)]">
+                    迎擊題獸
+                </button>
+            </div>
+        </div>
+
+        <!-- ================= 戰鬥畫面 ================= -->
+        <div id="screen-battle" class="ui-layer hidden-screen">
+            <!-- 頂部 HUD (血條) -->
+            <div class="w-full flex justify-between items-start p-2 md:p-4 bg-gradient-to-b from-black/80 to-transparent">
+                <!-- 玩家狀態 -->
+                <div class="flex flex-col items-start gap-1 w-[45%]">
+                    <div class="font-bold text-sm md:text-xl text-blue-300 tracking-widest drop-shadow-md truncate w-full">最後的騎士</div>
+                    <div class="health-bar-container">
+                        <div id="player-hp-bar" class="health-bar-fill hp-player" style="width: 100%;"></div>
+                        <div id="player-hp-text" class="hp-text text-xs md:text-sm">100 / 100</div>
+                    </div>
+                </div>
+                <!-- 題獸狀態 -->
+                <div class="flex flex-col items-end gap-1 w-[45%]">
+                    <div class="font-bold text-sm md:text-xl text-red-400 tracking-widest drop-shadow-md truncate w-full text-right">題獸「機會與風險」</div>
+                    <div class="health-bar-container">
+                        <div id="monster-hp-bar" class="health-bar-fill hp-monster" style="width: 100%;"></div>
+                        <div id="monster-hp-text" class="hp-text text-xs md:text-sm">150 / 150</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 角色圖層 -->
+            <div class="character-container">
+                <img id="player-sprite" src="https://i.postimg.cc/Y0RLdPFs/01-zhu-jiao.png" alt="Player" class="sprite">
+                <img id="monster-sprite" src="https://i.postimg.cc/d0nMtm8q/02-ti-shou-ji-hui-yu-feng-xian.png" alt="Monster" class="sprite">
+            </div>
+
+            <!-- 底部對話框與選項 -->
+            <div class="dialog-box min-h-[35%] flex flex-col justify-between">
+                <!-- 問題區域 -->
+                <div id="question-text" class="text-base md:text-2xl font-bold mb-4 leading-snug">
+                    載入中...
+                </div>
+                
+                <!-- 選項區域 -->
+                <div id="options-container" class="grid grid-cols-1 md:grid-cols-2 gap-2 md:gap-3">
+                    <!-- 按鈕由 JS 生成 -->
+                </div>
+
+                <!-- 結果與解釋區域 (預設隱藏) -->
+                <div id="result-container" class="hidden h-full flex flex-col justify-between">
+                    <div id="result-text" class="text-base md:text-xl font-bold leading-relaxed mb-4">
+                        結果文字
+                    </div>
+                    <button onclick="nextTurn()" class="self-end bg-blue-600 hover:bg-blue-500 text-white font-bold py-2 px-6 md:px-8 rounded shadow-lg transition">
+                        繼續 ➔
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= 結局畫面 (勝利/死亡) ================= -->
+        <div id="screen-end" class="ui-layer hidden-screen bg-black bg-opacity-90 flex items-center justify-center">
+            <div class="text-center w-11/12 md:w-3/4 max-w-2xl bg-gray-900 bg-opacity-90 p-6 md:p-8 border-4 border-gray-600 rounded-lg shadow-2xl">
+                <h1 id="end-title" class="text-4xl md:text-6xl font-black mb-6"></h1>
+                
+                <div id="end-desc" class="text-lg md:text-2xl leading-relaxed mb-8 text-gray-200 space-y-4">
+                    <!-- 結局文本由 JS 插入 -->
+                </div>
+
+                <button onclick="location.reload()" class="bg-gray-700 hover:bg-gray-600 text-white font-bold py-2 md:py-3 px-6 md:px-8 rounded-full text-lg md:text-xl transition border-2 border-gray-400">
+                    重新挑戰
+                </button>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // --- 1. 遊戲設定與題庫資料 ---
+        const MAX_PLAYER_HP = 100;
+        const MAX_MONSTER_HP = 150;
+        const DAMAGE = 10;
+
+        let playerHP = MAX_PLAYER_HP;
+        let monsterHP = MAX_MONSTER_HP;
+        let currentQuestionIndex = 0;
+        let availableQuestions = [];
+
+        // 主角招式名稱池
+        const skillNames = [
+            "「地理常識・極地拔刀齋！」",
+            "「板塊構造・裂谷突刺！」",
+            "「知識就是力量・背誦者之怒！」",
+            "「地質破壞・莫霍面斬擊！」",
+            "「絕對空間認知・經緯閃光！」"
+        ];
+
+        // 題庫 (18題)
+        const allQuestions = [
+            {
+                q: "以下哪項是火山形成的主要地質過程？",
+                options: ["A. 板塊碰撞導致褶曲", "B. 板塊分離形成岩漿上升", "C. 地殼沉積作用", "D. 外營力侵蝕作用"],
+                ans: 1, // 陣列索引，1 代表 B
+                exp: "愚蠢！火山形成於板塊分離（如大洋中脊）或熱點，岩漿上升冷卻形成。連這都不懂嗎？"
+            },
+            {
+                q: "海溝的形成與哪種板塊運動最相關？",
+                options: ["A. 板塊分離", "B. 板塊碰撞（隱沒）", "C. 板塊滑動", "D. 板塊穩定"],
+                ans: 1,
+                exp: "太弱了！海溝形成於海洋板塊隱沒於大陸板塊之下（如環太平洋火山帶）。化為灰燼吧！"
+            },
+            {
+                q: "某地區位於地震帶，經常發生地震。以下哪項措施最能減輕欠發達國家的破壞？",
+                options: ["A. 興建高層抗震建築", "B. 推廣低成本抗震房屋設計", "C. 全面遷移人口", "D. 依賴國際救援"],
+                ans: 1,
+                exp: "缺乏常識！欠發達國家資源有限，推廣低成本抗震房屋設計才是最經濟有效的！"
+            },
+            {
+                q: "火山爆發對較發達國家的主要影響是什麼？",
+                options: ["A. 大量人口傷亡", "B. 基礎設施損壞及經濟損失", "C. 農業完全停滯", "D. 長期人口遷移"],
+                ans: 1,
+                exp: "發達國家抗災能力強，傷亡較少，但基礎設施損壞及經濟損失依然顯著。你的腦袋跟岩石一樣硬嗎？"
+            },
+            {
+                q: "以下哪項是海嘯的主要成因？",
+                options: ["A. 火山噴發", "B. 海底地震引發水體位移", "C. 沿海風暴", "D. 板塊分離"],
+                ans: 1,
+                exp: "連這點知識都沒有！海嘯主要由海底地震引發水體劇烈位移所致！"
+            },
+            {
+                q: "某欠發達國家位於火山地區，居民選擇留下的主要原因是什麼？",
+                options: ["A. 家人留在當地", "B. 火山土壤肥沃支持農業", "C. 政府提供高額補貼", "D. 火山活動完全可預測"],
+                ans: 1,
+                exp: "膚淺！火山土壤富含礦物質，利於農業，這才是吸引他們冒死留下的經濟誘因！"
+            },
+            {
+                q: "以下哪項措施最能有效減輕海嘯對沿海城市的破壞？",
+                options: ["A. 建設高海堤", "B. 推廣地震預警系統", "C. 禁止沿海居住", "D. 增加保險覆蓋率"],
+                ans: 0,
+                exp: "海堤能直接阻擋海嘯波！預警系統只能救人救不了城市，你的策略簡直不堪一擊！"
+            },
+            {
+                q: "地震對欠發達國家的影響比發達國家嚴重的主要原因是什麼？",
+                options: ["A. 建築抗震標準低", "B. 人口密度較高", "C. 地震頻率較高", "D. 救援技術先進"],
+                ans: 0,
+                exp: "建築抗震標準低導致易倒塌，這才是致命傷！看來你的防禦力也跟他們一樣低！"
+            },
+            {
+                q: "某火山地區農民選擇留下，分析以下哪項是最重要的經濟誘因？",
+                options: ["A. 旅遊業收入", "B. 地熱能開發", "C. 火山灰增加土壤肥力", "D. 政府補貼"],
+                ans: 2,
+                exp: "火山灰風化後增加土壤肥力支持農業，這是最根本的誘因。你的知識儲備太貧乏了！"
+            },
+            {
+                q: "以下哪項是大洋中脊的主要特徵？",
+                options: ["A. 深邃的海溝", "B. 岩漿噴發形成新地殼", "C. 褶曲山脈", "D. 海底沉積物堆積"],
+                ans: 1,
+                exp: "大洋中脊是因為板塊分離，岩漿上升形成新地殼的地方！海溝是隱沒帶！記住這點再下地獄吧！"
+            },
+            {
+                q: "某地區因地震頻發而經濟受損。以下哪項措施最能促進發達國家的復原？",
+                options: ["A. 快速重建原有建築", "B. 採用先進抗震技術", "C. 減少城市規模", "D. 依賴外部援助"],
+                ans: 1,
+                exp: "發達國家的策略是採用先進抗震技術來提高長期抗災能力！原樣重建只會重蹈覆轍！"
+            },
+            {
+                q: "以下哪項是火山爆發對環境的長期正面影響？",
+                options: ["A. 大氣污染", "B. 土壤肥力增加", "C. 水源污染", "D. 植被破壞"],
+                ans: 1,
+                exp: "火山灰經過風化能大幅增加土壤肥力，這可是大自然的恩賜，你居然不知道？"
+            },
+            {
+                q: "某地震帶地區推廣預警系統。以下哪項是其主要限制？",
+                options: ["A. 提高居民意識", "B. 預警時間短", "C. 減少建築損壞", "D. 促進經濟發展"],
+                ans: 1,
+                exp: "地震預警時間通常只有短短幾秒，這就是最大的限制！就像你現在的反應時間一樣慢！"
+            },
+            {
+                q: "某沿海地區因海嘯風險高，居民仍選擇留下。以下哪項是主要原因？",
+                options: ["A. 漁業經濟依賴", "B. 政府提供免費保險", "C. 海嘯完全可預測", "D. 缺乏其他災害風險"],
+                ans: 0,
+                exp: "靠海吃海！漁業提供生計才是讓他們留下的主因。這點人地關係都不懂嗎？"
+            },
+            {
+                q: "以下哪項是褶曲山的主要形成過程？",
+                options: ["A. 板塊分離", "B. 板塊碰撞壓縮", "C. 岩漿噴發", "D. 海底沉積"],
+                ans: 1,
+                exp: "褶曲山（如喜馬拉雅山脈）是由板塊碰撞壓縮地殼形成的！板塊分離形成的是中脊！"
+            },
+            {
+                q: "某火山地區旅遊業發展受限。以下哪項措施最能平衡安全與經濟？",
+                options: ["A. 關閉所有景點", "B. 加強火山監測系統", "C. 增加旅遊設施", "D. 僅提供線上旅遊"],
+                ans: 1,
+                exp: "極端的關閉只會摧毀經濟，加強火山監測系統才能確保安全並維持旅遊業！"
+            },
+            {
+                q: "地震對某欠發達國家的農業影響嚴重。以下哪項是主要原因？",
+                options: ["A. 土壤肥力下降", "B. 灌溉設施損毀", "C. 市場需求減少", "D. 氣候變化"],
+                ans: 1,
+                exp: "地震會破壞水壩、水渠等灌溉設施，直接截斷農業命脈！"
+            },
+            {
+                q: "某地區位於環太平洋火山帶。以下哪項地貌最常見？",
+                options: ["A. 褶曲山脈", "B. 火山與海溝", "C. 大洋中脊", "D. 海蝕平台"],
+                ans: 1,
+                exp: "環太平洋火山帶因為板塊隱沒作用，最常見的就是火山和海溝！這可是必考題，受死吧！"
+            }
+        ];
+
+
+        // 取得 DOM 元素
+        const screenStart = document.getElementById('screen-start');
+        const screenBattle = document.getElementById('screen-battle');
+        const screenEnd = document.getElementById('screen-end');
+        
+        const uiQuestion = document.getElementById('question-text');
+        const uiOptions = document.getElementById('options-container');
+        const uiResultContainer = document.getElementById('result-container');
+        const uiResultText = document.getElementById('result-text');
+        
+        const barPlayer = document.getElementById('player-hp-bar');
+        const textPlayer = document.getElementById('player-hp-text');
+        const barMonster = document.getElementById('monster-hp-bar');
+        const textMonster = document.getElementById('monster-hp-text');
+        
+        const spritePlayer = document.getElementById('player-sprite');
+        const spriteMonster = document.getElementById('monster-sprite');
+        const bgLayer = document.getElementById('bg-layer');
+        const skillDisplay = document.getElementById('skill-display');
+
+        // 洗牌演算法 (Fisher-Yates)
+        function shuffleArray(array) {
+            let curId = array.length;
+            while (0 !== curId) {
+                let randId = Math.floor(Math.random() * curId);
+                curId -= 1;
+                let tmp = array[curId];
+                array[curId] = array[randId];
+                array[randId] = tmp;
+            }
+            return array;
+        }
+
+        function startGame() {
+            // 重置數值
+            playerHP = MAX_PLAYER_HP;
+            monsterHP = MAX_MONSTER_HP;
+            updateHPUI();
+            
+            // 複製並打亂題庫
+            availableQuestions = shuffleArray([...allQuestions]);
+            currentQuestionIndex = 0;
+
+            // 切換畫面
+            screenStart.classList.add('hidden-screen');
+            screenBattle.classList.remove('hidden-screen');
+            
+            loadQuestion();
+        }
+
+        function updateHPUI() {
+            // 計算百分比，避免低於 0
+            const pPercent = Math.max(0, (playerHP / MAX_PLAYER_HP) * 100);
+            const mPercent = Math.max(0, (monsterHP / MAX_MONSTER_HP) * 100);
+            
+            barPlayer.style.width = pPercent + '%';
+            textPlayer.innerText = `${Math.max(0, playerHP)} / ${MAX_PLAYER_HP}`;
+            
+            barMonster.style.width = mPercent + '%';
+            textMonster.innerText = `${Math.max(0, monsterHP)} / ${MAX_MONSTER_HP}`;
+
+            // 血量低時改變顏色警告
+            if(pPercent <= 30) barPlayer.style.background = "linear-gradient(90deg, #b91c1c, #7f1d1d)";
+            else barPlayer.style.background = "linear-gradient(90deg, #22c55e, #16a34a)";
+        }
+
+        function loadQuestion() {
+            // 如果題庫用盡但還沒分出勝負，重新洗牌
+            if (currentQuestionIndex >= availableQuestions.length) {
+                availableQuestions = shuffleArray([...allQuestions]);
+                currentQuestionIndex = 0;
+            }
+
+            const qData = availableQuestions[currentQuestionIndex];
+            
+            // 顯示問題
+            uiQuestion.innerText = `第 ${currentQuestionIndex + 1} 題：${qData.q}`;
+            
+            // 隱藏結果區，顯示選項區
+            uiResultContainer.classList.add('hidden');
+            uiOptions.classList.remove('hidden');
+            uiOptions.innerHTML = '';
+
+            // 生成選項按鈕
+            qData.options.forEach((optText, index) => {
+                const btn = document.createElement('button');
+                btn.className = 'option-btn';
+                btn.innerText = optText;
+                btn.onclick = () => handleAnswer(index, qData);
+                uiOptions.appendChild(btn);
+            });
+        }
+
+        function handleAnswer(selectedIndex, qData) {
+            // 隱藏選項
+            uiOptions.classList.add('hidden');
+            uiResultContainer.classList.remove('hidden');
+
+            const isCorrect = (selectedIndex === qData.ans);
+
+            if (isCorrect) {
+                // 主角攻擊
+                monsterHP -= DAMAGE;
+                
+                // 動畫與文字演出
+                spritePlayer.classList.add('anim-attack');
+                bgLayer.classList.add('anim-shake');
+                spriteMonster.classList.add('anim-flash-white');
+                
+                const randomSkill = skillNames[Math.floor(Math.random() * skillNames.length)];
+                
+                // 顯示招式名稱特效
+                skillDisplay.innerText = randomSkill;
+                skillDisplay.classList.remove('anim-text-pop');
+                void skillDisplay.offsetWidth; // 觸發重繪
+                skillDisplay.classList.add('anim-text-pop');
+
+                uiResultText.innerHTML = `<span class="text-green-400">正確！</span> 主角使出 <span class="text-yellow-300">${randomSkill}</span>，對題獸造成 ${DAMAGE} 點傷害！`;
+                
+            } else {
+                // 題獸攻擊 (答錯)
+                playerHP -= DAMAGE;
+                
+                // 動畫演出
+                spriteMonster.classList.add('anim-monster-attack');
+                bgLayer.classList.add('anim-shake');
+                spritePlayer.classList.add('anim-flash-red');
+                document.getElementById('game-container').classList.add('anim-shake');
+
+                // 顯示嘲諷解釋
+                uiResultText.innerHTML = `<span class="text-red-500 font-black text-2xl">錯誤！</span><br><br>
+                <span class="taunt-text">「${qData.exp}」</span><br><br>
+                受到題獸的無情打擊，損失 ${DAMAGE} 點生命值！`;
+            }
+
+            // 更新血條
+            updateHPUI();
+
+            // 移除動畫 class 準備下次播放
+            setTimeout(() => {
+                spritePlayer.classList.remove('anim-attack', 'anim-flash-red');
+                spriteMonster.classList.remove('anim-monster-attack', 'anim-flash-white');
+                bgLayer.classList.remove('anim-shake');
+                document.getElementById('game-container').classList.remove('anim-shake');
+            }, 500);
+        }
+
+        // 點擊「繼續」按鈕的處理
+        function nextTurn() {
+            // 檢查結局
+            if (playerHP <= 0) {
+                showEndScreen(false);
+                return;
+            } else if (monsterHP <= 0) {
+                showEndScreen(true);
+                return;
+            }
+
+            // 進入下一題
+            currentQuestionIndex++;
+            loadQuestion();
+        }
+
+        function showEndScreen(isVictory) {
+            screenBattle.classList.add('hidden-screen');
+            screenEnd.classList.remove('hidden-screen');
+            
+            const titleEl = document.getElementById('end-title');
+            const descEl = document.getElementById('end-desc');
+            
+            if (isVictory) {
+                titleEl.innerText = "討伐成功";
+                titleEl.className = "text-6xl font-black mb-6 text-yellow-400 drop-shadow-[0_0_10px_rgba(250,204,21,0.8)]";
+                descEl.innerHTML = `
+                    <p>我贏了……靠的是知識。</p>
+                    <p>不是蠻力，是答案。</p>
+                    <p>我做到了。</p>
+                `;
+            } else {
+                titleEl.innerText = "GAME OVER";
+                titleEl.className = "text-6xl font-black mb-6 text-red-600 drop-shadow-[0_0_10px_rgba(220,38,38,0.8)]";
+                descEl.innerHTML = `
+                    <p>騎士倒下了。</p>
+                    <p>你的血量歸零。</p>
+                    <p>這一次，知識沒能拯救你。</p>
+                    <p class="font-bold text-red-400 mt-4">但下一次，溫習好才再戰題獸吧！</p>
+                `;
+            }
+        }
+    </script>
+</body>
+</html>
